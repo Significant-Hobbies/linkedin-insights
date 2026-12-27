@@ -73,9 +73,21 @@ try{
   assert.equal(await page.locator('textarea[name=q]').count(),1);
   assert.doesNotMatch(await page.locator('body').innerText(),/Avery Example|Example Labs|Sample profile/);
   for(const width of [1440,768,390]){await page.setViewportSize({width,height:1000});await page.screenshot({path:path.join(out,`start-${width}.png`),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);layouts.push({view:'start',width,overflow:false})}
-  loaded=true;await page.locator('input[webkitdirectory]').setInputFiles(fixture);
+  // This proof always runs on synthetic data, including against a live build.
+  // A rendered finding is required. Selecting or rejecting a file is insufficient.
+  const findings=page.locator('.insight-findings');
+  assert.equal(await findings.count(),0);
+  loaded=true;
+  await page.locator('input[accept]').setInputFiles({
+    name:'Unsupported.csv',mimeType:'text/csv',buffer:Buffer.from('Name\nFixture')
+  });
+  await expect(page.getByRole('alert')).toContainText('No supported LinkedIn sources');
+  assert.equal(await findings.count(),0);
+  await page.locator('input[webkitdirectory]').setInputFiles(fixture);
   await page.getByRole('heading',{name:'Your LinkedIn insights',exact:true}).waitFor();await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('.public-footer').count(),0);assert.equal(await page.locator('textarea[name=q]').count(),0);assert.match(await page.locator('.insight-findings').innerText(),/100\.0%/);assert.match(await page.locator('.insight-findings').innerText(),/3 of 3/);
+  await expect(findings).toBeVisible();
+  const analysisProof={actor:'synthetic_qa',archiveAnalysisCompleted:true};
   const networkPanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Network composition',exact:true})}),messagePanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Messaging patterns',exact:true})}),applicationPanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Application focus',exact:true})}),searchPanel=page.locator('.panel').filter({has:page.getByRole('heading',{name:'Search recurrence',exact:true})});
   assert.match(await networkPanel.innerText(),/4 of 4 connections/);assert.match(await networkPanel.innerText(),/2 undated/);assert.match(await messagePanel.innerText(),/25\.0%/);assert.match(await messagePanel.innerText(),/6 eligible records.*1 omitted/);assert.match(await messagePanel.innerText(),/2 records have no nonblank ID/);assert.match(await searchPanel.innerText(),/1\s+Additional occurrences/);assert.match(await searchPanel.innerText(),/4 nonblank query records/);
   assert.match(await page.locator('#signal-invitations').innerText(),/1 outgoing.*1 incoming.*1 unknown direction/s);
@@ -136,7 +148,9 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.equal(await page.evaluate(async()=>('databases'in indexedDB?(await indexedDB.databases()).length:0)),0);
   await page.locator('input[accept]').setInputFiles({name:'Reactions_456.csv',mimeType:'text/csv',buffer:Buffer.from('Date,Type,Link\n2021-02-01,LIKE,\n2021-02-03,LIKE,')});await page.getByRole('status').filter({hasText:'Loaded 1 CSV files'}).waitFor();assert.match(await page.locator('.signal-findings').innerText(),/LIKE.*2 of 2/s);await page.getByLabel('Time period').selectOption('2021');await page.locator('#signal-calendar').getByText('Compare monthly source records',{exact:true}).click();assert.match(await page.locator('#signal-calendar').innerText(),/Reactions.csv/);assert.equal(await page.locator('#signal-career').count(),0);
   loaded=false;await page.getByRole('button',{name:'Clear archive',exact:true}).click();assert.equal(await page.locator('.stats').count(),0);assert.equal(await page.locator('.public-footer').count(),1);
+  assert.equal(await findings.count(),0);
   const reloadResponse=await page.reload();if(live)await verifyPublicDocument(reloadResponse,200);assert.equal(await page.locator('.stats').count(),0);assert.equal(await page.getByRole('button',{name:'Open export folder',exact:true}).count(),1);
+  assert.equal(await findings.count(),0);
   for(const route of ['/privacy/','/guide/']){const response=await page.goto(base+route);assert.equal(response.status(),200);if(live)await verifyPublicDocument(response,200);assert.ok(await page.locator('h1').innerText())}
   if(live){
     for(const route of ['/__archive-qa-missing-document__','/app-000000000000.js','/fonts/synthetic-missing.woff2']){
@@ -144,6 +158,6 @@ try{
     }
   }
   assert.deepEqual(errors,[]);
-  await writeFile(path.join(out,'verification.json'),JSON.stringify({base,layouts,sidebarPinned:true,insightsLanding:true,keyboardEvidenceNavigation:true,mobileSectionFocus:true,computedInsights:true,yearFiltering:true,exactCompanyDrilldown:true,missingAndEmptySources:true,deeperSourceInsights:true,completionDateCohorts:true,numericSuffixSources:true,calendarEvidence:true,optionalSourceIsolation:true,sharedDomainEligibility:true,folderImport:true,failedImportPreservesData:true,clearAndReloadStartEmpty:true,storedRecords:0,requestsAfterImport,errors},null,2));
-  console.log(JSON.stringify({base,layouts:layouts.length,sidebarPinned:true,insightsLanding:true,keyboardEvidenceNavigation:true,mobileSectionFocus:true,computedInsights:true,yearFiltering:true,exactCompanyDrilldown:true,missingAndEmptySources:true,deeperSourceInsights:true,completionDateCohorts:true,numericSuffixSources:true,calendarEvidence:true,optionalSourceIsolation:true,sharedDomainEligibility:true,folderImport:true,requestsAfterImport:0,storedRecords:0,errors:0}));
+  await writeFile(path.join(out,'verification.json'),JSON.stringify({base,analysisProof,layouts,sidebarPinned:true,insightsLanding:true,keyboardEvidenceNavigation:true,mobileSectionFocus:true,computedInsights:true,yearFiltering:true,exactCompanyDrilldown:true,missingAndEmptySources:true,deeperSourceInsights:true,completionDateCohorts:true,numericSuffixSources:true,calendarEvidence:true,optionalSourceIsolation:true,sharedDomainEligibility:true,folderImport:true,failedImportPreservesData:true,clearAndReloadStartEmpty:true,storedRecords:0,requestsAfterImport,errors},null,2));
+  console.log(JSON.stringify({base,analysisProof,layouts:layouts.length,sidebarPinned:true,insightsLanding:true,keyboardEvidenceNavigation:true,mobileSectionFocus:true,computedInsights:true,yearFiltering:true,exactCompanyDrilldown:true,missingAndEmptySources:true,deeperSourceInsights:true,completionDateCohorts:true,numericSuffixSources:true,calendarEvidence:true,optionalSourceIsolation:true,sharedDomainEligibility:true,folderImport:true,requestsAfterImport:0,storedRecords:0,errors:0}));
 }finally{await browser.close();server?.kill('SIGTERM')}
