@@ -78,7 +78,7 @@ try{
   const findings=page.locator('.insight-findings');
   assert.equal(await findings.count(),0);
   loaded=true;
-  await page.locator('input[accept]').setInputFiles({
+  await page.locator('input[accept*=".csv"]').setInputFiles({
     name:'Unsupported.csv',mimeType:'text/csv',buffer:Buffer.from('Name\nFixture')
   });
   await expect(page.getByRole('alert')).toContainText('No supported LinkedIn sources');
